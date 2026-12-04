@@ -304,7 +304,6 @@
       <div id="nan-box" class="hidden">
         <div class="an-t" id="nan-t"></div>
         <div class="an-d" id="nan-d"></div>
-        <div id="nan-bars"></div>
         <ul class="rot ref" id="nan-ref" style="margin-top:12px"></ul>
         <div class="an-x" id="nan-x" style="margin-top:10px"></div>
         <div class="nota">Estimativa por foto/texto: erro de 20–30%. Serve para orientar, não para contar grama.</div>
@@ -492,8 +491,8 @@ const NUTRI = {
     ],
   },
   qualidade: {
-    nome: 'Qualidade', kcal: 3300, c: 500, p: 160, g: 70,
-    nota: 'Sem déficit hoje: o alvo já conta com o futevôlei à noite. Faltar carbo aqui custa o longão de sábado.',
+    nome: 'Qualidade', kcal: 2900, c: 430, p: 160, g: 70,
+    nota: 'Sem déficit hoje: faltar carbo aqui custa o longão de sábado.',
     menu: [
       ['Antes 5h15', '1 banana + 1 pão ou 2 torradas com mel/geleia + café + 300–500 ml de água', '~250 kcal'],
       ['Café pós-treino', '3 ovos ou whey + 2 pães ou tapioca grande + fruta + leite com achocolatado ou suco', '~750 kcal'],
@@ -557,11 +556,13 @@ function renderNutri() {
   const t = NUTRI[k];
   $('nut-h').textContent = nutAuto && k === nutAuto ? 'Alvo de hoje · ' + t.nome : 'Alvo · dia de ' + t.nome.toLowerCase();
   $('nut-kcal').innerHTML = '';
-  $('nut-kcal').append(document.createTextNode('~' + t.kcal.toLocaleString('pt-BR')));
+  const fv = nutFutevolei && k === nutAuto;
+  $('nut-kcal').append(document.createTextNode('~' + (t.kcal + (fv ? 400 : 0)).toLocaleString('pt-BR')));
   const sm = document.createElement('small'); sm.textContent = 'kcal'; $('nut-kcal').appendChild(sm);
-  $('nut-c').textContent = t.c + ' g'; $('nut-p').textContent = t.p + ' g'; $('nut-g').textContent = t.g + ' g';
+  $('nut-c').textContent = (t.c + (fv ? 100 : 0)) + ' g'; $('nut-p').textContent = t.p + ' g'; $('nut-g').textContent = t.g + ' g';
   let nota = t.nota;
-  if (nutFutevolei && k === nutAuto && k !== 'qualidade') nota += '\nTem futevôlei hoje: some ~400 kcal, quase tudo em carbo.';
+  if (nutFutevolei && k === nutAuto) nota += '\nCom o futevôlei de hoje o alvo já subiu ~400 kcal (quase tudo carbo).';
+  else nota += '\nDia com futevôlei: some ~400 kcal, quase tudo em carbo.';
   $('nut-nota').textContent = nota;
   $('nut-menu').replaceChildren(...t.menu.map(([q, b, s]) => {
     const el = document.createElement('li');
@@ -579,7 +580,7 @@ function barra(rotulo, v, alvo, un) {
   const l = document.createElement('div'); l.className = 'bl';
   const a = document.createElement('span'); a.textContent = rotulo;
   const b = document.createElement('b'); b.textContent = Math.round(v).toLocaleString('pt-BR') + ' ';
-  const sm = document.createElement('small'); sm.textContent = '/ ' + Math.round(alvo).toLocaleString('pt-BR') + ' ' + un; b.appendChild(sm);
+  const sm = document.createElement('small'); sm.textContent = '/ ' + Math.round(alvo).toLocaleString('pt-BR') + ' ' + un + ' · ' + (alvo ? Math.round(v / alvo * 100) : 0) + '%'; b.appendChild(sm);
   l.append(a, b);
   const tr = document.createElement('div'); tr.className = 'bt';
   const f = document.createElement('div'); const r = alvo ? v / alvo : 0;
@@ -593,7 +594,8 @@ function hojeLocalISO() { return new Date(Date.now() - new Date().getTimezoneOff
 
 function alvoDe(n, tipo) {
   const base = NUTRI[tipo] || NUTRI.descanso;
-  return Object.assign({ kcal: base.kcal, carb: base.c, prot: base.p, gord: base.g }, n.alvo || {});
+  const fv = n.futevolei || (n.dia && n.dia === hojeLocalISO() && nutFutevolei);
+  return Object.assign({ kcal: base.kcal + (fv ? 400 : 0), carb: base.c + (fv ? 100 : 0), prot: base.p, gord: base.g }, n.alvo || {});
 }
 
 function barrasDe(tot, alvo) {
@@ -624,8 +626,6 @@ function renderNutAnalise(lista0) {
   const n = lista[0];
   $('nan-vazio').classList.add('hidden'); $('nan-box').classList.remove('hidden');
   $('nan-t').textContent = n.title; $('nan-d').textContent = fmt(n.ts);
-  $('nan-bars').classList.toggle('and', !!n.parcial);
-  $('nan-bars').replaceChildren(...barrasDe(n.total || {}, alvoDe(n, n.tipo)));
   const refs = Array.isArray(n.refeicoes) ? n.refeicoes : [];
   $('nan-ref').replaceChildren(...refs.map(([q, b, s]) => {
     const el = document.createElement('li');
