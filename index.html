@@ -121,12 +121,16 @@
   .macro b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
   .macro span { color: var(--muted); font-size: 12px; }
   .nota { color: var(--muted); font-size: 13px; margin-top: 10px; white-space: pre-line; }
-  .bar { margin-top: 10px; }
-  .bar .bl { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
-  .bar .bl b { color: var(--text); font-weight: 600; }
-  .bar .bt { height: 8px; background: #15171a; border-radius: 99px; overflow: hidden; margin-top: 4px; border: 1px solid var(--line); }
-  .bar .bf { height: 100%; background: var(--ok); border-radius: 99px; }
-  .bar .bf.baixo { background: var(--warn); } .bar .bf.alto { background: var(--bad); }
+  .nbar { margin-top: 12px; }
+  .nbar .bl { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; color: var(--text); font-weight: 600; }
+  .nbar .bl b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .nbar .bl b small { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .nbar .bt { height: 14px; background: #2a2d33; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .nbar .bf { height: 100%; background: var(--ok); border-radius: 99px; min-width: 6px; }
+  .nbar .bf.baixo { background: var(--warn); } .nbar .bf.alto { background: var(--bad); }
+  .and .nbar .bf.baixo { background: var(--accent); }
+  .nut-hoje { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .nut-hoje h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
   ul.ref li .q { flex-basis: 96px; }
   .troca { padding: 10px 0; border-top: 1px solid var(--line); }
   .troca:first-child { border-top: 0; padding-top: 2px; }
@@ -268,10 +272,9 @@
   <!-- ABA NUTRIÇÃO -->
   <div id="tab-nutri" class="hidden">
     <section class="card" id="c-chat">
-      <h2>Conversa com o treinador</h2>
-      <div id="chat-lista"><div class="empty">Mande foto ou texto da refeição. As últimas 4 conversas aparecem aqui.</div></div>
+      <h2>Registrar refeição</h2>
       <a class="btn" id="chat-ir" href="https://claude.ai/code/project/chan_01Xh43Lhfn79cdw2TRnXs4tN?thread=cmsg_01Xh43Lhfn79cdw2TRnXs4tNPtewQB8RZZHLeQ8yRdF1gZ" target="_blank" rel="noopener">📷 Mandar foto ou mensagem</a>
-      <div class="nota">Abre a conversa de nutrição no app do Claude. A resposta chega como notificação e aparece aqui.</div>
+      <div class="nota">Abre a conversa de nutrição no app do Claude. Mande a foto ou o texto lá; o "hoje até agora" abaixo é atualizado a cada refeição.</div>
     </section>
     <section class="card">
       <h2 id="nut-h">Alvo de hoje</h2>
@@ -283,6 +286,11 @@
         <div class="macro"><b id="nut-g"></b><span>gordura</span></div>
       </div>
       <div class="nota" id="nut-nota"></div>
+      <div class="nut-hoje hidden" id="nut-hoje">
+        <h3>Hoje até agora</h3>
+        <div id="nut-hoje-bars"></div>
+        <div class="an-d" id="nut-hoje-d" style="margin:8px 0 0"></div>
+      </div>
     </section>
 
     <section class="card">
@@ -567,10 +575,11 @@ function renderNutri() {
 }
 
 function barra(rotulo, v, alvo, un) {
-  const el = document.createElement('div'); el.className = 'bar';
+  const el = document.createElement('div'); el.className = 'nbar';
   const l = document.createElement('div'); l.className = 'bl';
   const a = document.createElement('span'); a.textContent = rotulo;
-  const b = document.createElement('b'); b.textContent = Math.round(v).toLocaleString('pt-BR') + ' / ' + Math.round(alvo).toLocaleString('pt-BR') + ' ' + un;
+  const b = document.createElement('b'); b.textContent = Math.round(v).toLocaleString('pt-BR') + ' ';
+  const sm = document.createElement('small'); sm.textContent = '/ ' + Math.round(alvo).toLocaleString('pt-BR') + ' ' + un; b.appendChild(sm);
   l.append(a, b);
   const tr = document.createElement('div'); tr.className = 'bt';
   const f = document.createElement('div'); const r = alvo ? v / alvo : 0;
@@ -580,31 +589,43 @@ function barra(rotulo, v, alvo, un) {
 }
 
 
-function renderChat(lista) {
-  if (!lista.length) return;
-  $('chat-lista').replaceChildren(...lista.slice(0, 4).reverse().map((m) => {
-    const el = document.createElement('div'); el.className = 'chat';
-    const d = document.createElement('div'); d.className = 'd'; d.textContent = fmt(m.ts); el.appendChild(d);
-    if (m.voce) { const b = document.createElement('div'); b.className = 'bub eu'; b.textContent = m.voce; el.appendChild(b); }
-    const r = document.createElement('div'); r.className = 'bub tr'; r.textContent = m.treinador || m.texto || m.body; el.appendChild(r);
-    return el;
-  }));
+function hojeLocalISO() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+function alvoDe(n, tipo) {
+  const base = NUTRI[tipo] || NUTRI.descanso;
+  return Object.assign({ kcal: base.kcal, carb: base.c, prot: base.p, gord: base.g }, n.alvo || {});
 }
 
-function renderNutAnalise(lista) {
+function barrasDe(tot, alvo) {
+  const bars = [];
+  if (tot.kcal != null) bars.push(barra('Calorias', tot.kcal, alvo.kcal, 'kcal'));
+  if (tot.prot != null) bars.push(barra('Proteína', tot.prot, alvo.prot, 'g'));
+  if (tot.carb != null) bars.push(barra('Carbo', tot.carb, alvo.carb, 'g'));
+  if (tot.gord != null) bars.push(barra('Gordura', tot.gord, alvo.gord, 'g'));
+  return bars;
+}
+
+function renderNutHoje(lista) {
+  const hoje = hojeLocalISO();
+  const n = lista.find((m) => m.dia === hoje);
+  if (!n || !n.total) { $('nut-hoje').classList.add('hidden'); return; }
+  $('nut-hoje').classList.remove('hidden');
+  $('nut-hoje').classList.toggle('and', !!n.parcial);
+  $('nut-hoje-bars').replaceChildren(...barrasDe(n.total, alvoDe(n, n.tipo || nutAuto)));
+  $('nut-hoje-d').textContent = 'Atualizado ' + fmt(n.ts) + (n.parcial ? ' · dia em andamento' : ' · dia fechado');
+}
+
+function renderNutAnalise(lista0) {
+  // um item por dia: o mais recente (parciais do mesmo dia somem)
+  const vistos = new Set();
+  const lista = lista0.filter((m) => { const k = m.dia || m.id; if (vistos.has(k)) return false; vistos.add(k); return true; });
+  renderNutHoje(lista0);
   if (!lista.length) return;
   const n = lista[0];
   $('nan-vazio').classList.add('hidden'); $('nan-box').classList.remove('hidden');
   $('nan-t').textContent = n.title; $('nan-d').textContent = fmt(n.ts);
-  const base = NUTRI[n.tipo] || NUTRI.descanso;
-  const alvo = Object.assign({ kcal: base.kcal, carb: base.c, prot: base.p, gord: base.g }, n.alvo || {});
-  const tot = n.total || {};
-  const bars = [];
-  if (tot.kcal != null) bars.push(barra('Calorias', tot.kcal, alvo.kcal, 'kcal'));
-  if (tot.carb != null) bars.push(barra('Carbo', tot.carb, alvo.carb, 'g'));
-  if (tot.prot != null) bars.push(barra('Proteína', tot.prot, alvo.prot, 'g'));
-  if (tot.gord != null) bars.push(barra('Gordura', tot.gord, alvo.gord, 'g'));
-  $('nan-bars').replaceChildren(...bars);
+  $('nan-bars').classList.toggle('and', !!n.parcial);
+  $('nan-bars').replaceChildren(...barrasDe(n.total || {}, alvoDe(n, n.tipo)));
   const refs = Array.isArray(n.refeicoes) ? n.refeicoes : [];
   $('nan-ref').replaceChildren(...refs.map(([q, b, s]) => {
     const el = document.createElement('li');
@@ -855,14 +876,13 @@ async function render() {
   }
   renderNutri();
   renderNutAnalise(nutris);
-  renderChat(chats);
 
   if (!tipoSel) tipoSel = comTreino ? tipoDoTreino(comTreino.treino.nome) : 'leve';
   $('rot-sub').textContent = comTreino ? 'Sugerido para: ' + comTreino.treino.nome + '. Toque para trocar.' : 'Escolha o treino:';
   renderRotina();
 
   // pontos de novidade
-  ultimo.hoje = ms[0] ? ms[0].ts : ''; ultimo.analises = ans[0] ? ans[0].ts : ''; ultimo.corpo = corpo[0] ? corpo[0].ts : ''; ultimo.nutri = [nutris[0], chats[0]].filter(Boolean).map((m) => m.ts).sort().pop() || '';
+  ultimo.hoje = ms[0] ? ms[0].ts : ''; ultimo.analises = ans[0] ? ans[0].ts : ''; ultimo.corpo = corpo[0] ? corpo[0].ts : ''; ultimo.nutri = nutris[0] ? nutris[0].ts : '';
   marcarLido(abaAtual, ultimo[abaAtual]);
   ['hoje', 'analises', 'corpo', 'nutri'].forEach((k) => $('dot-' + k).classList.toggle('hidden', !ultimo[k] || ultimo[k] <= lido(k) || k === abaAtual));
 }
