@@ -772,7 +772,10 @@ async function render() {
 
   // Hoje
   const hoje = new Date().toLocaleDateString('pt-BR');
-  const msHoje = ms.filter((m) => diaLocal(m.ts) === hoje);
+  // mensagem com "substitui":["vespera",...] esconde as anteriores desses tipos no mesmo dia
+  const escondidas = new Set();
+  ms.forEach((m) => { if (Array.isArray(m.substitui)) ms.forEach((o) => { if (o !== m && o.ts < m.ts && diaLocal(o.ts) === diaLocal(m.ts) && m.substitui.includes(o.kind)) escondidas.add(o.id); }); });
+  const msHoje = ms.filter((m) => diaLocal(m.ts) === hoje && !escondidas.has(m.id));
   const msAntes = ms.filter((m) => diaLocal(m.ts) !== hoje);
   if (msHoje.length) $('lista-hoje').replaceChildren(...msHoje.map((m) => itemMsg(m, 'msg')));
   else $('lista-hoje').innerHTML = '<div class="empty">Nada hoje ainda.</div>';
