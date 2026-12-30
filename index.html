@@ -211,6 +211,8 @@
 
     <section id="c-cfg" class="hidden" style="margin-bottom:16px">
       <button class="sec" id="b-mostrar">Mostrar código de ativação</button>
+      <button class="sec" id="b-renovar" style="margin-top:8px">Notificações pararam? Renovar</button>
+      <div class="status" id="renovar-status"></div>
     </section>
   </div>
 
@@ -954,6 +956,22 @@ $('b-copiar').addEventListener('click', async () => {
   $('copiar-status').classList.add('ok');
 });
 $('b-mostrar').addEventListener('click', () => $('c-codigo').classList.toggle('hidden'));
+$('b-renovar').addEventListener('click', async () => {
+  $('renovar-status').textContent = 'Renovando…';
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { $('renovar-status').textContent = 'Permissão negada. Em Ajustes › Notificações › Treinador, ative e tente de novo.'; return; }
+    const reg = await navigator.serviceWorker.ready;
+    const old = await reg.pushManager.getSubscription();
+    if (old) { try { await old.unsubscribe(); } catch (_) {} }
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToUint8(VAPID_PUBLIC) });
+    $('codigo').value = codigoDe(sub);
+    $('c-codigo').classList.remove('hidden');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    $('renovar-status').textContent = 'Pronto! Lá em cima: toque em Copiar código e cole na conversa com o treinador. Suas mensagens antigas continuam aqui.';
+    $('renovar-status').classList.add('ok');
+  } catch (err) { $('renovar-status').textContent = 'Não deu certo: ' + (err && err.message ? err.message : err); }
+});
 
 navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'nova-mensagem') render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { contagem(); render(); } });
